@@ -598,3 +598,24 @@ mod extra_tests {
         assert!(errors_of(&root).contains("unexpected top-level entry 'README.md'"));
     }
 }
+
+#[cfg(test)]
+mod top_level_tests {
+    use super::tests::*;
+    use super::*;
+
+    #[test]
+    fn tool_owned_top_level_entries_allowed() {
+        let root = fixture("tool-top-level");
+        fs::write(root.join(".ageleia-pm.json"), r#"{"root": "."}"#).unwrap();
+        fs::create_dir_all(root.join(".agents/skills/project-management")).unwrap();
+        fs::write(root.join(".gitignore"), "/target\n").unwrap();
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "not started", "none"),
+        );
+        assert_eq!(errors_of(&root), "");
+    }
+}
