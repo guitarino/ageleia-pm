@@ -1,0 +1,97 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+      - name: Package artifact (unix)
+        if: matrix.os != 'windows-latest'
+        run: |
+          mkdir -p dist
+          cp "target/release/ageleia-pm" "dist/ageleia-pm-${{ matrix.target }}"
+          tar czf "dist/ageleia-pm-${{ matrix.target }}.tar.gz" -C dist "ageleia-pm-${{ matrix.target }}"
+      - name: Package artifact (windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist
+          Copy-Item target/release/ageleia-pm.exe "dist/ageleia-pm-${{ matrix.target }}.exe"
+          Compress-Archive -Path "dist/ageleia-pm-${{ matrix.target }}.exe" -DestinationPath "dist/ageleia-pm-${{ matrix.target }}.zip"
+      - uses: actions/upload-artifact@v4
+        if: matrix.os != 'windows-latest'
+        with:
+          name: ageleia-pm-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-latest'
+        with:
+          name: ageleia-pm-${{ matrix.target }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  # Real end-to-end hook verification on Windows: closes the deferred
+  # follow-up from task 0002/0001-Windows-Hook-Compatibility.
+  e2e-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+      - name: Hook e2e checklist
+        shell: bash
+        run: |
+          set -e
+          BIN="$PWD/target/release/ageleia-pm.exe"
+          WORK=$(mktemp -d)
+          cd "$WORK"
+          git init -q .
+          git config user.name CI
+          git config user.email ci@example.com
+          "$BIN" init
+          mkdir -p In-Progress/0001-Broken
+          printf -- "- Name: Broken\n- Type: chore\n" > In-Progress/0001-Broken/Plan.md
+          git add -A
+          if git commit -m broken; then
+            echo "FAIL: invalid commit was accepted"
+            exit 1
+          fi
+          echo "OK: invalid commit rejected by hook"
+          printf -- '- Name: Broken\n- Type: bug\n- Progress status: not started\n\n---\n\n# Description\n\nN/A\n\n# Implementation hints\n\nN/A\n\n# Acceptance requirements\n\nN/A\n\n---\n\n- Blocked-by: none\n' > In-Progress/0001-Broken/Plan.md
+          git add -A
+          git commit -q -m good
+          echo "OK: valid commit accepted"
+
+  # Gated on both the builds and the Windows e2e passing.
+  release:
+    needs: [build, e2e-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "ageleia-pm $GITHUB_REF_NAME" \
+            --generate-notes
