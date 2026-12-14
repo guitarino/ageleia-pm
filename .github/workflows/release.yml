@@ -19,6 +19,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Shallow fetch-by-SHA on tag events can fail against the GitHub git
+          # server ("couldn't find remote ref <sha>"); full clone avoids it.
+          fetch-depth: 0
       - run: cargo build --release
       - name: Package artifact (unix)
         if: matrix.os != 'windows-latest'
@@ -52,6 +56,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: cargo build --release
       - name: Hook e2e checklist
         shell: bash
