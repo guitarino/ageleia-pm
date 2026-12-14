@@ -72,12 +72,17 @@ fn confirm_replacement(path: &Path) -> Result<(), String> {
     std::io::stdin()
         .read_line(&mut answer)
         .map_err(|e| format!("cannot read confirmation: {e}"))?;
-    let trimmed = answer.trim();
-    if trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes") {
+    if should_replace(&answer) {
         Ok(())
     } else {
         Err(format!("aborted: hook at {} was not replaced", path.display()))
     }
+}
+
+/// Only an explicit yes (case-insensitive) replaces a foreign hook.
+fn should_replace(answer: &str) -> bool {
+    let trimmed = answer.trim();
+    trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes")
 }
 
 /// Whether stdin is an interactive terminal. Uses `sh` (POSIX); on platforms
@@ -193,5 +198,39 @@ mod tests {
         let notices = run(false, true, &cfg(&pm, &base)).unwrap();
         assert!(notices.iter().any(|n| n.contains("refreshed pre-commit hook")));
         assert!(hook::is_ours(&base.join(".git/hooks/pre-commit")));
+    }
+
+    #[test]
+    fn no_git_repo_anywhere_errors() {
+        let dir = temp("no-repo"); // deliberately not a git repo
+        let err = run(false, true, &cfg(&dir, &dir)).unwrap_err();
+        assert!(err.contains("no git repository found"), "{err}");
+    }
+
+    #[test]
+    fn second_run_settles_up_to_date() {
+        let dir = git_repo("settled");
+        run(false, false, &cfg(&dir, &dir)).unwrap();
+        let notices = run(false, false, &cfg(&dir, &dir)).unwrap();
+        assert!(
+            notices.iter().any(|n| n.contains("skill copy already up to date")),
+            "{notices:?}"
+        );
+        assert!(notices.iter().any(|n| n.contains("refreshed pre-commit hook")));
+        assert_eq!(
+            fs::read_to_string(dir.join(skill::SKILL_REL_PATH)).unwrap(),
+            skill::SKILL_MD
+        );
+        assert!(hook::is_ours(&dir.join(".git/hooks/pre-commit")));
+    }
+
+    #[test]
+    fn confirmation_requires_explicit_yes() {
+        for yes in ["y", "Y", "yes", "YES", "  y  "] {
+            assert!(should_replace(yes), "{yes:?}");
+        }
+        for no in ["n", "no", "", "maybe", "yep", " yeah "] {
+            assert!(!should_replace(no), "{no:?}");
+        }
     }
 }
