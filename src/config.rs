@@ -2,8 +2,19 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::Deserialize;
+
 pub const CONFIG_FILE: &str = ".ageleia-pm.json";
 pub const DEFAULT_NUMBER_PAD: usize = 4;
+
+/// On-disk shape of `.ageleia-pm.json`; unknown fields are ignored so the
+/// format can grow without breaking older executables.
+#[derive(Deserialize)]
+struct RawConfig {
+    root: String,
+    #[serde(default, rename = "number-pad")]
+    number_pad: Option<usize>,
+}
 
 /// Project-management configuration, loaded from `.ageleia-pm.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,50 +69,21 @@ pub fn load(start: &Path) -> Result<Config, ConfigError> {
     let config_dir = path.parent().unwrap().to_path_buf();
     let src = fs::read_to_string(&path)
         .map_err(|e| ConfigError(format!("cannot read {}: {e}", path.display())))?;
-    let root = json_string(&src, "root").ok_or_else(|| {
-        ConfigError(format!("{} is missing the \"root\" field", path.display()))
+    let raw: RawConfig = serde_json::from_str(&src).map_err(|e| {
+        ConfigError(format!("invalid {}: {e}", path.display()))
     })?;
-    let root = Path::new(&root);
+    let root = Path::new(&raw.root);
     let root = if root.is_absolute() {
         root.to_path_buf()
     } else {
         config_dir.join(root)
     };
-    let number_pad = json_usize(&src, "number-pad").unwrap_or(DEFAULT_NUMBER_PAD);
+    let number_pad = raw.number_pad.unwrap_or(DEFAULT_NUMBER_PAD);
     Ok(Config {
         root,
         number_pad,
         config_dir: Some(config_dir),
     })
-}
-
-/// Extract `"key": "value"` from a small JSON document.
-/// Deliberately minimal: no escape handling, sufficient for files we generate.
-fn json_string(src: &str, key: &str) -> Option<String> {
-    let idx = src.find(&format!("\"{key}\""))?;
-    let rest = src[idx + key.len() + 2..].trim_start();
-    let rest = rest.strip_prefix(':')?.trim_start();
-    let mut chars = rest.chars();
-    if chars.next()? != '"' {
-        return None;
-    }
-    let mut value = String::new();
-    for c in chars {
-        if c == '"' {
-            return Some(value);
-        }
-        value.push(c);
-    }
-    None
-}
-
-/// Extract `"key": <number>` from a small JSON document.
-fn json_usize(src: &str, key: &str) -> Option<usize> {
-    let idx = src.find(&format!("\"{key}\""))?;
-    let rest = src[idx + key.len() + 2..].trim_start();
-    let rest = rest.strip_prefix(':')?.trim_start();
-    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-    digits.parse().ok()
 }
 
 #[cfg(test)]
@@ -164,6 +146,21 @@ mod tests {
         let cfg = load(&base).unwrap();
         assert_eq!(cfg.number_pad, DEFAULT_NUMBER_PAD);
         assert_eq!(cfg.root, base.canonicalize().unwrap());
+        fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored() {
+        let base = temp_dir("unknown-fields");
+        fs::remove_dir_all(&base).ok();
+        fs::create_dir_all(&base).unwrap();
+        fs::write(
+            base.join(CONFIG_FILE),
+            r#"{ "root": ".", "number-pad": 4, "future-option": true }"#,
+        )
+        .unwrap();
+        let cfg = load(&base).unwrap();
+        assert_eq!(cfg.number_pad, 4);
         fs::remove_dir_all(&base).ok();
     }
 }
