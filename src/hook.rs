@@ -13,7 +13,7 @@ pub const MARKER: &str = "# Installed by ageleia-pm";
 /// This template is the single source of truth: manual installs must copy it
 /// verbatim (the `update` command regenerates installed copies).
 pub fn script(exe: &Path) -> String {
-    let exe = exe.display();
+    let exe = to_sh_path(exe);
     format!(
         r#"#!/bin/sh
 {MARKER} - validates the project-management tree before each commit.
@@ -24,6 +24,26 @@ fi
 exec "{exe}" validate
 "#
     )
+}
+
+/// Convert an executable path to a form POSIX sh (including Git for Windows'
+/// bundled sh) can exec safely. Windows drive paths use backslashes, which sh
+/// treats as escapes, so they become forward slashes. Unix paths are returned
+/// unchanged (a backslash is a legal Unix filename character).
+/// Known limitation: UNC paths (`\\server\share`) are not converted.
+pub fn to_sh_path(exe: &Path) -> String {
+    let s = exe.to_string_lossy();
+    if is_windows_drive_path(&s) {
+        s.replace('\\', "/")
+    } else {
+        s.into_owned()
+    }
+}
+
+/// True for `C:\...` / `c:/...` style paths (drive letter + colon + separator).
+fn is_windows_drive_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
 }
 
 /// Resolve the git directory for `dir` via `git rev-parse --git-dir`.
@@ -123,6 +143,34 @@ mod tests {
         assert!(s.contains("/some/where/ageleia-pm"));
         assert!(s.contains("command -v ageleia-pm"));
         assert!(s.contains(MARKER));
+    }
+
+    #[test]
+    fn to_sh_path_converts_windows_drive_paths() {
+        assert_eq!(
+            to_sh_path(Path::new("C:\\Program Files\\ageleia-pm\\ageleia-pm.exe")),
+            "C:/Program Files/ageleia-pm/ageleia-pm.exe"
+        );
+        // Already-forward-slash Windows path stays as-is.
+        assert_eq!(
+            to_sh_path(Path::new("c:/tools/ageleia-pm.exe")),
+            "c:/tools/ageleia-pm.exe"
+        );
+        // Unix paths are untouched, including backslash-named files.
+        assert_eq!(
+            to_sh_path(Path::new("/home/user/ageleia-pm")),
+            "/home/user/ageleia-pm"
+        );
+        assert_eq!(
+            to_sh_path(Path::new("./rel/weird\\name")),
+            "./rel/weird\\name"
+        );
+    }
+
+    #[test]
+    fn script_uses_sh_safe_path() {
+        let s = script(Path::new("C:\\dir\\ageleia-pm.exe"));
+        assert!(s.contains("exec \"C:/dir/ageleia-pm.exe\" validate"), "{s}");
     }
 
     #[test]
