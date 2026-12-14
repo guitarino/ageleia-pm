@@ -18,10 +18,10 @@ jobs:
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout supports SHA-256 repos since v6.0.3; v4 clients are
+      # SHA-1 only and fail with "mismatched algorithms" on our repo.
+      - uses: actions/checkout@v7
         with:
-          # Shallow fetch-by-SHA on tag events can fail against the GitHub git
-          # server ("couldn't find remote ref <sha>"); full clone avoids it.
           fetch-depth: 0
       - run: cargo build --release
       - name: Package artifact (unix)
@@ -55,7 +55,7 @@ jobs:
   e2e-windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - run: cargo build --release
