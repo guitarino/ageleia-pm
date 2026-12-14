@@ -24,7 +24,10 @@ Read `.ageleia-pm.json` (search upward from cwd) for `"root"` — the project-ma
 
 - Directory names: `{number-pad digits}-{Name}` (default pad 4, see `"number-pad"` in `.ageleia-pm.json`).
 - `{Name}` uses Hyphenated Train-Case: each word capitalized, joined with hyphens (e.g. `0001-Ageleia-PM-CLI`, `0002-Validate-Command`). Acronyms stay uppercase.
-- Numbers are unique among siblings; top-level feature numbers are unique across the whole project (both trees). Never renumber when moving between `In-Progress/` and `Done/` — use `git mv`.
+- Numbers are unique among siblings and are never reused for a different task under the same parent. Never renumber when moving between `In-Progress/` and `Done/` — use `git mv`.
+- A task's **ID** is its numeric path without names (e.g. `0001/0002`); it identifies exactly one task project-wide, in both trees.
+- When a task moves to `Done/` but its parent stays in `In-Progress/`, the parent may appear as a container under `Done/` too (no `Plan.md` there — the record stays with the parent's tree). Exactly one directory per ID path holds the `Plan.md`.
+- A `done` task means all its subtasks are done: everything under a done task's ID must be under `Done/`. An in-progress task may have subtasks already done under `Done/`.
 - Only `In-Progress/` and `Done/` may exist at the top level.
 
 ## Plan.md format
@@ -52,13 +55,13 @@ Tests that should pass (unit/integration/e2e) and screenshots/videos/gifs or val
 
 ---
 
-- Blocked-by: comma-separated direct blockers as paths relative to the root without status prefix (e.g. `0001-Ageleia-PM-CLI/0002-Validate-Command`), or `none`.
+- Blocked-by: comma-separated direct blockers as numeric ID paths (e.g. `0001/0002`), or `none`.
 ```
 
 Rules:
 - Mandatory fields: `Name`, `Type`, `Progress status`, `Blocked-by`. Extra trailing fields (e.g. `Priority:`, `Severity:`) are allowed.
 - All three sections must be present and non-empty (write `N/A` if there is nothing to say).
-- `Blocked-by` lists only direct dependencies (one level). Remove an entry as soon as that blocker is done. A blocker must exist.
+- `Blocked-by` lists only direct dependencies (one level) as numeric ID paths. Remove an entry as soon as that blocker is done. A blocker must exist.
 - Status `done` ⇔ task lives under `Done/`; any other status ⇔ under `In-Progress/`.
 
 ## Workflow
@@ -66,7 +69,7 @@ Rules:
 1. **Create**: write the task under `In-Progress/` with `Progress status: not started`, then commit.
 2. **Start**: user asks to start → set `in progress`, commit.
 3. **Finish**:
-   - No user acceptance needed → set `done`, `git mv` the task subtree to `Done/`, commit.
+   - No user acceptance needed → set `done`, `git mv` the task subtree to `Done/`, commit. If the whole feature completes and `Done/<feature>/` already exists as a container, `git mv` its `Plan.md` and remaining tasks into it, then remove the empty `In-Progress/<feature>/`.
    - Acceptance needed → set `acceptance`, add an `Acceptance-Assets/` subdirectory with screenshots/videos/gifs and an `Acceptance.md` next to `Plan.md` describing what the user should verify and how, link the assets there, commit. Keep the original Acceptance requirements in Plan.md unchanged.
 4. **Accepted**: user confirms → set `done`, `git mv` to `Done/`, commit.
 

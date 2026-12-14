@@ -1,4 +1,5 @@
 mod config;
+mod validate;
 
 use std::process::ExitCode;
 
@@ -48,7 +49,7 @@ fn main() -> ExitCode {
     };
     // Resolving the config here surfaces problems early; commands that create
     // the config (init) simply fall back to defaults when none exists yet.
-    let _config = match config::load(&cwd) {
+    let config = match config::load(&cwd) {
         Ok(config) => config,
         Err(e) => {
             eprintln!("error: {e}");
@@ -58,7 +59,19 @@ fn main() -> ExitCode {
     match cli.command {
         Commands::Init { root: _root, number_pad: _pad } => not_implemented("init"),
         Commands::Update { .. } => not_implemented("update"),
-        Commands::Validate => not_implemented("validate"),
+        Commands::Validate => {
+            let errors = validate::validate(&config.root, config.number_pad);
+            if errors.is_empty() {
+                println!("OK: {} is valid", config.root.display());
+                ExitCode::SUCCESS
+            } else {
+                for error in &errors {
+                    eprintln!("error: {error}");
+                }
+                eprintln!("{} problem(s) found", errors.len());
+                ExitCode::FAILURE
+            }
+        }
     }
 }
 
