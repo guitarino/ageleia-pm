@@ -294,20 +294,18 @@ fn validate_record(
             errors.push(format!("task '{id_str}': missing mandatory field '{key}'"));
         }
     }
-    if let Some(t) = fields.get("Type") {
-        if !TASK_TYPES.contains(&t.as_str()) {
+    if let Some(t) = fields.get("Type")
+        && !TASK_TYPES.contains(&t.as_str()) {
             errors.push(format!(
                 "task '{id_str}': invalid Type '{t}' (expected bug, feature or maintenance)"
             ));
         }
-    }
-    if let Some(p) = fields.get("Progress status") {
-        if !PROGRESS_STATUSES.contains(&p.as_str()) {
+    if let Some(p) = fields.get("Progress status")
+        && !PROGRESS_STATUSES.contains(&p.as_str()) {
             errors.push(format!(
                 "task '{id_str}': invalid Progress status '{p}' (expected not started, in progress, acceptance or done)"
             ));
         }
-    }
 
     // Sections must exist and be non-empty.
     let mut current: Option<usize> = None;
@@ -317,11 +315,10 @@ fn validate_record(
             current = SECTIONS.iter().position(|s| *s == section.trim());
             continue;
         }
-        if let Some(idx) = current {
-            if !line.trim().is_empty() {
+        if let Some(idx) = current
+            && !line.trim().is_empty() {
                 has_content[idx] = true;
             }
-        }
     }
     for (i, section) in SECTIONS.iter().enumerate() {
         if !content.lines().any(|l| l.trim() == format!("# {section}")) {
@@ -344,8 +341,8 @@ fn validate_record(
     }
 
     // Blocked-by: comma-separated numeric ID paths.
-    if let Some(blocked) = fields.get("Blocked-by") {
-        if blocked != "none" {
+    if let Some(blocked) = fields.get("Blocked-by")
+        && blocked != "none" {
             for blocker in blocked.split(',').map(|b| b.trim()) {
                 if blocker.is_empty() {
                     errors.push(format!("task '{id_str}': empty entry in Blocked-by"));
@@ -367,7 +364,6 @@ fn validate_record(
                 }
             }
         }
-    }
 
     // Acceptance status requires Acceptance.md next to Plan.md.
     if fields.get("Progress status").map(|p| p == "acceptance") == Some(true)

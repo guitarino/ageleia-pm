@@ -45,13 +45,12 @@ pub fn run(
 }
 
 fn validate_root_name(name: Option<&str>) -> Result<(), String> {
-    if let Some(name) = name {
-        if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+    if let Some(name) = name
+        && (name.is_empty() || name.contains('/') || name == "." || name == "..") {
             return Err(format!(
                 "invalid --root name '{name}' (expected a single directory name)"
             ));
         }
-    }
     Ok(())
 }
 
