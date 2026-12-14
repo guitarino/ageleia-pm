@@ -70,9 +70,11 @@ Rules:
 1. **Create**: write the task under `In-Progress/` with `Progress status: not started`, then commit.
 2. **Start**: user asks to start → set `in progress`, commit.
 3. **Finish**:
-   - No user acceptance needed → set `done`, `git mv` the task subtree to `Done/`, commit. If the whole feature completes and `Done/<feature>/` already exists as a container, `git mv` its `Plan.md` and remaining tasks into it, then remove the empty `In-Progress/<feature>/`.
+   - No user acceptance needed → set `done`, `git mv` the task subtree to `Done/`, and remove any `Blocked-by` references to this task from other tasks — all landing in one commit. The validator runs on the whole working tree at every commit, so status and directory must match *at commit time*; a mismatched intermediate state blocks unrelated commits. The same rule applies when a feature completes: `git mv` its `Plan.md` and remaining tasks into the existing `Done/<feature>/` container and remove the empty `In-Progress/<feature>/`, in one commit.
    - Acceptance needed → set `acceptance`, add an `Acceptance-Assets/` subdirectory with screenshots/videos/gifs and an `Acceptance.md` next to `Plan.md` describing what the user should verify and how, link the assets there, commit. Keep the original Acceptance requirements in Plan.md unchanged.
-4. **Accepted**: user confirms → set `done`, `git mv` to `Done/`, commit.
+4. **Accepted**: user confirms → set `done`, `git mv` to `Done/`, clear satisfied `Blocked-by` references, commit.
+
+Evidence (terminal transcripts, checklists) may be stored in a task's `Acceptance-Assets/` at any time, including after completion — the validator ignores that directory.
 
 ## Committing
 
