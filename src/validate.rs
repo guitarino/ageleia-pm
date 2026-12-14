@@ -295,17 +295,19 @@ fn validate_record(
         }
     }
     if let Some(t) = fields.get("Type")
-        && !TASK_TYPES.contains(&t.as_str()) {
-            errors.push(format!(
-                "task '{id_str}': invalid Type '{t}' (expected bug, feature or maintenance)"
-            ));
-        }
+        && !TASK_TYPES.contains(&t.as_str())
+    {
+        errors.push(format!(
+            "task '{id_str}': invalid Type '{t}' (expected bug, feature or maintenance)"
+        ));
+    }
     if let Some(p) = fields.get("Progress status")
-        && !PROGRESS_STATUSES.contains(&p.as_str()) {
-            errors.push(format!(
+        && !PROGRESS_STATUSES.contains(&p.as_str())
+    {
+        errors.push(format!(
                 "task '{id_str}': invalid Progress status '{p}' (expected not started, in progress, acceptance or done)"
             ));
-        }
+    }
 
     // Sections must exist and be non-empty.
     let mut current: Option<usize> = None;
@@ -316,9 +318,10 @@ fn validate_record(
             continue;
         }
         if let Some(idx) = current
-            && !line.trim().is_empty() {
-                has_content[idx] = true;
-            }
+            && !line.trim().is_empty()
+        {
+            has_content[idx] = true;
+        }
     }
     for (i, section) in SECTIONS.iter().enumerate() {
         if !content.lines().any(|l| l.trim() == format!("# {section}")) {
@@ -342,13 +345,14 @@ fn validate_record(
 
     // Blocked-by: comma-separated numeric ID paths.
     if let Some(blocked) = fields.get("Blocked-by")
-        && blocked != "none" {
-            for blocker in blocked.split(',').map(|b| b.trim()) {
-                if blocker.is_empty() {
-                    errors.push(format!("task '{id_str}': empty entry in Blocked-by"));
-                    continue;
-                }
-                match parse_id(blocker, number_pad) {
+        && blocked != "none"
+    {
+        for blocker in blocked.split(',').map(|b| b.trim()) {
+            if blocker.is_empty() {
+                errors.push(format!("task '{id_str}': empty entry in Blocked-by"));
+                continue;
+            }
+            match parse_id(blocker, number_pad) {
                     None => errors.push(format!(
                         "task '{id_str}': invalid Blocked-by entry '{blocker}' (expected numeric ID path like 0001/0002)"
                     )),
@@ -362,8 +366,8 @@ fn validate_record(
                         Some(_) => {}
                     },
                 }
-            }
         }
+    }
 
     // Acceptance status requires Acceptance.md next to Plan.md.
     if fields.get("Progress status").map(|p| p == "acceptance") == Some(true)
