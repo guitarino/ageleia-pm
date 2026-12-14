@@ -8,6 +8,17 @@ const PROGRESS_STATUSES: [&str; 4] = ["not started", "in progress", "acceptance"
 const SECTIONS: [&str; 3] = ["Description", "Implementation hints", "Acceptance requirements"];
 const ASSETS_DIR: &str = "Acceptance-Assets";
 
+/// Non-task entries allowed at the PM root: the status trees plus tool-owned
+/// files/directories (plain `init` puts them at the root level).
+const ALLOWED_TOP_LEVEL: [&str; 6] = [
+    ".git",
+    ".ageleia-pm.json",
+    ".agents",
+    ".gitignore",
+    "In-Progress",
+    "Done",
+];
+
 /// One directory occurrence of a task ID path (the same ID may exist under
 /// both status trees: the record plus a mirror container).
 struct Occurrence {
@@ -34,16 +45,17 @@ pub fn validate(root: &Path, number_pad: usize) -> Vec<String> {
     errors
 }
 
-/// Top-level entries must be only In-Progress/ and Done/ (.git is ignored).
+/// Top-level entries must be the status trees or tool-owned files (.git,
+/// .ageleia-pm.json, .agents/, .gitignore); anything else is an error.
 fn check_top_level(root: &Path, errors: &mut Vec<String>) -> Result<(), String> {
     let entries = fs::read_dir(root).map_err(|e| format!("cannot read root {}: {e}", root.display()))?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == ".git" || STATUS_DIRS.contains(&name.as_str()) {
+        if ALLOWED_TOP_LEVEL.contains(&name.as_str()) {
             continue;
         }
         errors.push(format!(
-            "unexpected top-level entry '{name}': only In-Progress and Done are allowed"
+            "unexpected top-level entry '{name}': only In-Progress/, Done/ and tool-owned files are allowed"
         ));
     }
     Ok(())
@@ -396,7 +408,10 @@ mod tests {
         task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "in progress", "none"));
         task(&root, "In-Progress", "0001-Feat/0001-Sub", plan("Sub", "bug", "not started", "0001"));
         task(&root, "Done", "0002-Old", plan("Old", "maintenance", "done", "none"));
-        fs::create_dir_all(root.join(".git")).unwrap(); // must be ignored
+        fs::create_dir_all(root.join(".git")).unwrap(); // ignored
+        fs::write(root.join(".ageleia-pm.json"), "{}").unwrap(); // tool-owned, allowed
+        fs::create_dir_all(root.join(".agents")).unwrap(); // tool-owned, allowed
+        fs::write(root.join(".gitignore"), "target/\n").unwrap(); // tool-owned, allowed
         assert_eq!(errors_of(&root), "");
     }
 

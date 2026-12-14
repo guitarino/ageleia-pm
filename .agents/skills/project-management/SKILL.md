@@ -23,6 +23,7 @@ Read `.ageleia-pm.json` (search upward from cwd) for `"root"` — the project-ma
 ```
 
 - Directory names: `{number-pad digits}-{Name}` (default pad 4, see `"number-pad"` in `.ageleia-pm.json`).
+- Besides `In-Progress/` and `Done/`, the root may only contain tool-owned entries: `.git`, `.ageleia-pm.json`, `.agents/`, `.gitignore`.
 - `{Name}` uses Hyphenated Train-Case: each word capitalized, joined with hyphens (e.g. `0001-Ageleia-PM-CLI`, `0002-Validate-Command`). Acronyms stay uppercase.
 - Numbers are unique among siblings and are never reused for a different task under the same parent. Never renumber when moving between `In-Progress/` and `Done/` — use `git mv`.
 - A task's **ID** is its numeric path without names (e.g. `0001/0002`); it identifies exactly one task project-wide, in both trees.
