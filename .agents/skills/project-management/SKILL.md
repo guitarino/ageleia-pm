@@ -78,6 +78,7 @@ Rules:
 
 - Commit on every task change (create, status change, move, content edit). Suggested message: `task: <create|update|move|complete> <task-path>`.
 - A native pre-commit hook runs `ageleia-pm validate`, which enforces the format and structure rules above. If it fails, fix the problem and commit again — never bypass with `--no-verify`.
+- On success the hook prints `OK: <root> is valid`. When committing in the PM repo (output not suppressed, e.g. no `--quiet`), expect to see that line; if it is missing, the hook may not be installed — flag it to the user and suggest `ageleia-pm update --hooks` (or `init` for a fresh setup).
 - If the root has no `.git` (tracked in the main repo), hooks are the user's responsibility; still keep every change committed.
 
 ## Maintenance
