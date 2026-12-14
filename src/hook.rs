@@ -170,4 +170,51 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         assert!(install(&dir, false).is_err());
     }
+
+    #[cfg(unix)]
+    fn make_executable(path: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::write(path, body).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn script_prefers_path_when_available() {
+        let dir = std::env::temp_dir().join("ageleia-pm-hook-dispatch-path");
+        fs::remove_dir_all(&dir).ok();
+        let bin = dir.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        make_executable(&bin.join("ageleia-pm"), "#!/bin/sh\necho PATH-HIT\nexit 7\n");
+        let hook = dir.join("pre-commit");
+        make_executable(&hook, &script(Path::new("/nonexistent/ageleia-pm")));
+        let out = Command::new("/bin/sh")
+            .arg(&hook)
+            .env("PATH", &bin)
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&out.stdout).contains("PATH-HIT"));
+        assert_eq!(out.status.code(), Some(7)); // exit code propagates
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn script_falls_back_to_recorded_exe() {
+        let dir = std::env::temp_dir().join("ageleia-pm-hook-dispatch-fallback");
+        fs::remove_dir_all(&dir).ok();
+        fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("fake-exe.sh");
+        make_executable(&exe, "#!/bin/sh\necho FALLBACK-HIT\nexit 3\n");
+        let hook = dir.join("pre-commit");
+        make_executable(&hook, &script(&exe));
+        let empty_bin = dir.join("empty-bin");
+        fs::create_dir_all(&empty_bin).unwrap();
+        let out = Command::new("/bin/sh")
+            .arg(&hook)
+            .env("PATH", &empty_bin)
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&out.stdout).contains("FALLBACK-HIT"));
+        assert_eq!(out.status.code(), Some(3));
+    }
 }
