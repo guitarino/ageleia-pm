@@ -311,8 +311,7 @@ mod tests {
         run(&dir, Some("pm".to_string()), None).unwrap();
         let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
         assert_eq!(
-            ignore,
-            "target/\n.agents/skills/project-management/\npm/\n",
+            ignore, "target/\n.agents/skills/project-management/\npm/\n",
             "{ignore}"
         );
     }
