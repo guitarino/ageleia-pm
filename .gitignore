@@ -2,3 +2,6 @@
 /project-management
 /.ageleia-pm.json
 /Plan.md
+
+# Pi packages: keep all installed package data out of git
+/.pi/
