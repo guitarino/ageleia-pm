@@ -4,6 +4,16 @@ Project management in markdown and git, built for agent-assisted workflows. A co
 
 The agent workflow is documented in [SKILL.md](.agents/skills/project-management/SKILL.md); read it for a quick overview of how tasks are created, moved, and completed.
 
+## Install
+
+With cargo (needs a Rust toolchain):
+
+```console
+$ cargo install ageleia-pm
+```
+
+Or download a prebuilt binary from the [Releases](https://github.com/guitarino/ageleia-pm/releases) page; no toolchain required.
+
 ## Usage
 
 Set up project management in a repository:

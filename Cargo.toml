@@ -2,6 +2,24 @@
 name = "ageleia-pm"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
+description = "Markdown- and git-driven project management with a validating CLI and pre-commit hook"
+license = "MIT"
+repository = "https://github.com/guitarino/ageleia-pm"
+readme = "README.md"
+keywords = ["project-management", "markdown", "cli", "git", "productivity"]
+categories = ["command-line-utilities", "development-tools"]
+# Cargo's default file selection skips the hidden .agents/ directory; the
+# embedded SKILL.md must be listed explicitly or the published crate cannot
+# compile (include_str!).
+include = [
+    "src/**/*",
+    ".agents/skills/project-management/SKILL.md",
+    "README.md",
+    "LICENSE",
+]
+# Safety net: never pull build artifacts or the nested PM repo into the crate.
+exclude = ["/target", "/project-management"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
