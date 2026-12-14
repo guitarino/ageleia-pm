@@ -1,5 +1,7 @@
 mod config;
 mod hook;
+mod init;
+mod skill;
 mod validate;
 
 use std::process::ExitCode;
@@ -58,7 +60,19 @@ fn main() -> ExitCode {
         }
     };
     match cli.command {
-        Commands::Init { root: _root, number_pad: _pad } => not_implemented("init"),
+        Commands::Init { root, number_pad } => match init::run(&cwd, root, number_pad) {
+            Ok(notices) => {
+                for notice in &notices {
+                    println!("note: {notice}");
+                }
+                println!("init complete");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Commands::Update { .. } => not_implemented("update"),
         Commands::Validate => {
             let errors = validate::validate(&config.root, config.number_pad);
