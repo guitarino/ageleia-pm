@@ -24,101 +24,139 @@ pub fn run(
     let start = start
         .canonicalize()
         .map_err(|e| format!("cannot resolve {}: {e}", start.display()))?;
+    validate_root_name(root_name.as_deref())?;
 
-    if let Some(name) = &root_name {
+    let pm_root: PathBuf = match &root_name {
+        Some(n) => start.join(n),
+        None => start.clone(),
+    };
+
+    ensure_config(&start, root_name.as_deref(), number_pad, &mut notices)?;
+    ensure_dir(&pm_root, &mut notices)?;
+    ensure_git_repo(&pm_root, &mut notices)?;
+    ensure_status_dirs(&pm_root, &mut notices)?;
+    if let Some(name) = root_name.as_deref() {
+        ensure_gitignore_entry(&start, name, &mut notices)?;
+    }
+    ensure_skill_copy(&start, &mut notices)?;
+    ensure_hook(&pm_root, &mut notices)?;
+
+    Ok(notices)
+}
+
+fn validate_root_name(name: Option<&str>) -> Result<(), String> {
+    if let Some(name) = name {
         if name.is_empty() || name.contains('/') || name == "." || name == ".." {
             return Err(format!(
                 "invalid --root name '{name}' (expected a single directory name)"
             ));
         }
     }
+    Ok(())
+}
 
-    // 1. Config file in start/.
+/// Create `dir` if missing (with a notice).
+fn ensure_dir(dir: &Path, notices: &mut Vec<String>) -> Result<(), String> {
+    if !dir.is_dir() {
+        fs::create_dir_all(dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        notices.push(format!("created {}", dir.display()));
+    }
+    Ok(())
+}
+
+/// Step 1: config file in `start/`.
+fn ensure_config(
+    start: &Path,
+    root_name: Option<&str>,
+    number_pad: Option<usize>,
+    notices: &mut Vec<String>,
+) -> Result<(), String> {
     let config_path = start.join(config::CONFIG_FILE);
     if config_path.is_file() {
-        notices.push(format!(
-            "{} already exists - skipped",
-            config_path.display()
-        ));
-    } else {
-        let pad = number_pad.unwrap_or(config::DEFAULT_NUMBER_PAD);
-        let root_value = match &root_name {
-            Some(n) => format!("./{n}/"),
-            None => ".".to_string(),
-        };
-        let json = format!("{{\n  \"root\": \"{root_value}\",\n  \"number-pad\": {pad}\n}}\n");
-        fs::write(&config_path, json)
-            .map_err(|e| format!("cannot write {}: {e}", config_path.display()))?;
-        notices.push(format!("wrote {}", config_path.display()));
+        notices.push(format!("{} already exists - skipped", config_path.display()));
+        return Ok(());
     }
-
-    // 2. PM root directory and its git repository.
-    let pm_root: PathBuf = match &root_name {
-        Some(n) => start.join(n),
-        None => start.clone(),
+    let pad = number_pad.unwrap_or(config::DEFAULT_NUMBER_PAD);
+    let root_value = match root_name {
+        Some(n) => format!("./{n}/"),
+        None => ".".to_string(),
     };
-    if !pm_root.is_dir() {
-        fs::create_dir_all(&pm_root)
-            .map_err(|e| format!("cannot create {}: {e}", pm_root.display()))?;
-        notices.push(format!("created {}", pm_root.display()));
-    }
+    let json = format!("{{\n  \"root\": \"{root_value}\",\n  \"number-pad\": {pad}\n}}\n");
+    fs::write(&config_path, json)
+        .map_err(|e| format!("cannot write {}: {e}", config_path.display()))?;
+    notices.push(format!("wrote {}", config_path.display()));
+    Ok(())
+}
+
+/// Step 2: the PM root's git repository.
+fn ensure_git_repo(pm_root: &Path, notices: &mut Vec<String>) -> Result<(), String> {
     if pm_root.join(".git").exists() {
         notices.push("git repository already present - skipped".to_string());
-    } else {
-        git_init(&pm_root)?;
-        notices.push(format!("initialized git repository in {}", pm_root.display()));
+        return Ok(());
     }
+    git_init(pm_root)?;
+    notices.push(format!("initialized git repository in {}", pm_root.display()));
+    Ok(())
+}
 
-    // 3. Status directories inside the PM root.
+/// Step 3: status directories inside the PM root.
+fn ensure_status_dirs(pm_root: &Path, notices: &mut Vec<String>) -> Result<(), String> {
     for status in STATUS_DIRS {
-        let dir = pm_root.join(status);
-        if !dir.is_dir() {
-            fs::create_dir_all(&dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-            notices.push(format!("created {}", dir.display()));
-        }
+        ensure_dir(&pm_root.join(status), notices)?;
     }
+    Ok(())
+}
 
-    // 4. Ignore the PM subdirectory in the parent repo (only for --root mode).
-    if let Some(name) = &root_name {
-        let entry = format!("{name}/");
-        let ignore_path = start.join(".gitignore");
-        let existing = fs::read_to_string(&ignore_path).unwrap_or_default();
-        if existing.lines().any(|l| l.trim() == entry) {
-            notices.push(format!(".gitignore already contains '{entry}' - skipped"));
-        } else {
-            let mut content = existing;
-            if !content.is_empty() && !content.ends_with('\n') {
-                content.push('\n');
-            }
-            content.push_str(&entry);
-            content.push('\n');
-            fs::write(&ignore_path, content)
-                .map_err(|e| format!("cannot write {}: {e}", ignore_path.display()))?;
-            notices.push(format!("added '{entry}' to .gitignore"));
-        }
+/// Step 4: ignore the PM subdirectory in the parent repo (--root mode only).
+fn ensure_gitignore_entry(
+    start: &Path,
+    name: &str,
+    notices: &mut Vec<String>,
+) -> Result<(), String> {
+    let entry = format!("{name}/");
+    let ignore_path = start.join(".gitignore");
+    let existing = fs::read_to_string(&ignore_path).unwrap_or_default();
+    if existing.lines().any(|l| l.trim() == entry) {
+        notices.push(format!(".gitignore already contains '{entry}' - skipped"));
+        return Ok(());
     }
-
-    // 5. Skill copy in the directory the command runs in.
-    match skill::ensure(&start) {
-        Ok(true) => notices.push("wrote skill copy (SKILL.md)".to_string()),
-        Ok(false) => notices.push("skill copy already up to date - skipped".to_string()),
-        Err(e) => return Err(e),
+    let mut content = existing;
+    if !content.is_empty() && !content.ends_with('\n') {
+        content.push('\n');
     }
+    content.push_str(&entry);
+    content.push('\n');
+    fs::write(&ignore_path, content)
+        .map_err(|e| format!("cannot write {}: {e}", ignore_path.display()))?;
+    notices.push(format!("added '{entry}' to .gitignore"));
+    Ok(())
+}
 
-    // 6. Pre-commit hook in the PM root's git directory.
-    let hook_path = hook::git_dir(&pm_root)?.join("hooks/pre-commit");
+/// Step 5: skill copy in the directory the command runs in.
+fn ensure_skill_copy(start: &Path, notices: &mut Vec<String>) -> Result<(), String> {
+    let written = skill::ensure(start)?;
+    if written {
+        notices.push("wrote skill copy (SKILL.md)".to_string());
+    } else {
+        notices.push("skill copy already up to date - skipped".to_string());
+    }
+    Ok(())
+}
+
+/// Step 6: pre-commit hook in the PM root's git directory.
+fn ensure_hook(pm_root: &Path, notices: &mut Vec<String>) -> Result<(), String> {
+    let hook_path = hook::git_dir(pm_root)?.join("hooks/pre-commit");
     if hook_path.is_file() && !hook::is_ours(&hook_path) {
         notices.push(format!(
             "existing non-ageleia-pm hook at {} - skipped (use `update` to replace it)",
             hook_path.display()
         ));
-    } else {
-        hook::install(&pm_root, false)?;
-        notices.push(format!("installed pre-commit hook ({})", hook_path.display()));
+        return Ok(());
     }
-
-    Ok(notices)
+    hook::install(pm_root, false)?;
+    notices.push(format!("installed pre-commit hook ({})", hook_path.display()));
+    Ok(())
 }
 
 fn git_init(dir: &Path) -> Result<(), String> {
