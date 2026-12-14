@@ -2,6 +2,7 @@ mod config;
 mod hook;
 mod init;
 mod skill;
+mod update;
 mod validate;
 
 use std::process::ExitCode;
@@ -73,7 +74,19 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Commands::Update { .. } => not_implemented("update"),
+        Commands::Update { hooks, skill } => match update::run(skill, hooks, &config) {
+            Ok(notices) => {
+                for notice in &notices {
+                    println!("note: {notice}");
+                }
+                println!("update complete");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Commands::Validate => {
             let errors = validate::validate(&config.root, config.number_pad);
             if errors.is_empty() {
@@ -88,9 +101,4 @@ fn main() -> ExitCode {
             }
         }
     }
-}
-
-fn not_implemented(command: &str) -> ExitCode {
-    eprintln!("ageleia-pm {command} is not implemented yet");
-    ExitCode::FAILURE
 }

@@ -1,5 +1,4 @@
 //! Pre-commit hook generation and installation (used by `init` and `update`).
-#![allow(dead_code)] // init/update land in tasks 0004/0005; drop this once they use it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -58,24 +57,11 @@ pub fn is_ours(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Install the hook into `<git-dir>/hooks/pre-commit` (chmod +x).
-///
-/// An existing hook that carries our marker is always replaced. A foreign
-/// hook is refused unless `force` is set (the interactive confirmation flow
-/// lives in the `update` task). `.sample` files are separate names and thus
-/// never conflict.
-pub fn install(pm_root: &Path, force: bool) -> Result<PathBuf, String> {
-    let dir = git_dir(pm_root)?;
-    let hooks = dir.join("hooks");
-    fs::create_dir_all(&hooks)
-        .map_err(|e| format!("cannot create {}: {e}", hooks.display()))?;
-    let path = hooks.join("pre-commit");
-    if path.is_file() && !force && !is_ours(&path) {
-        return Err(format!(
-            "refusing to overwrite existing hook {} (it is not an ageleia-pm hook)",
-            path.display()
-        ));
-    }
+/// Write the hook script into `<hooks_dir>/pre-commit` (chmod +x), overwriting.
+pub fn write_hook(hooks_dir: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(hooks_dir)
+        .map_err(|e| format!("cannot create {}: {e}", hooks_dir.display()))?;
+    let path = hooks_dir.join("pre-commit");
     let exe = std::env::current_exe()
         .map_err(|e| format!("cannot determine executable path: {e}"))?;
     fs::write(&path, script(&exe))
@@ -87,6 +73,24 @@ pub fn install(pm_root: &Path, force: bool) -> Result<PathBuf, String> {
             .map_err(|e| format!("cannot make {} executable: {e}", path.display()))?;
     }
     Ok(path)
+}
+
+/// Install the hook into `<git-dir>/hooks/pre-commit` (chmod +x).
+///
+/// An existing hook that carries our marker is always replaced. A foreign
+/// hook is refused unless `force` is set (the interactive confirmation flow
+/// lives in the `update` command). `.sample` files are separate names and thus
+/// never conflict.
+pub fn install(pm_root: &Path, force: bool) -> Result<PathBuf, String> {
+    let hooks_dir = git_dir(pm_root)?.join("hooks");
+    let path = hooks_dir.join("pre-commit");
+    if path.is_file() && !force && !is_ours(&path) {
+        return Err(format!(
+            "refusing to overwrite existing hook {} (it is not an ageleia-pm hook)",
+            path.display()
+        ));
+    }
+    write_hook(&hooks_dir)
 }
 
 #[cfg(test)]
