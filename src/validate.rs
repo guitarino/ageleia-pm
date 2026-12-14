@@ -366,27 +366,27 @@ fn parse_id(s: &str, number_pad: usize) -> Option<Vec<usize>> {
 mod tests {
     use super::*;
 
-    fn fixture(name: &str) -> PathBuf {
+    pub fn fixture(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("ageleia-pm-validate-{name}"));
         fs::remove_dir_all(&dir).ok();
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
-    fn plan(name: &str, task_type: &str, progress: &str, blocked_by: &str) -> String {
+    pub fn plan(name: &str, task_type: &str, progress: &str, blocked_by: &str) -> String {
         format!(
             "- Name: {name}\n- Type: {task_type}\n- Progress status: {progress}\n\n---\n\n# Description\n\nN/A\n\n# Implementation hints\n\nN/A\n\n# Acceptance requirements\n\nN/A\n\n---\n\n- Blocked-by: {blocked_by}\n"
         )
     }
 
-    fn task(root: &Path, status: &str, rel: &str, plan: String) -> PathBuf {
+    pub fn task(root: &Path, status: &str, rel: &str, plan: String) -> PathBuf {
         let dir = root.join(status).join(rel);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("Plan.md"), plan).unwrap();
         dir
     }
 
-    fn errors_of(root: &Path) -> String {
+    pub fn errors_of(root: &Path) -> String {
         validate(root, 4).join("\n")
     }
 
@@ -511,5 +511,75 @@ mod tests {
         task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "not started", "none"));
         task(&root, "Done", "0001-Feat", plan("Feat", "feature", "done", "none"));
         assert!(errors_of(&root).contains("duplicate record"));
+    }
+}
+
+#[cfg(test)]
+mod extra_tests {
+    use super::tests::*;
+    use super::*;
+
+    #[test]
+    fn missing_section_heading() {
+        let root = fixture("missing-section");
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            "- Name: Feat\n- Type: feature\n- Progress status: not started\n\n---\n\n# Implementation hints\n\nN/A\n\n# Acceptance requirements\n\nN/A\n\n---\n\n- Blocked-by: none\n".to_string(),
+        );
+        assert!(errors_of(&root).contains("missing section '# Description'"));
+    }
+
+    #[test]
+    fn blocked_by_malformed_and_empty() {
+        let root = fixture("blocked-malformed");
+        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "not started", "none"));
+        task(&root, "In-Progress", "0002-Bad", plan("Bad", "feature", "not started", "0001/02"));
+        task(&root, "In-Progress", "0003-Names", plan("Names", "feature", "not started", "0001-Feat/0002-Bad"));
+        task(&root, "In-Progress", "0004-Empty", plan("Empty", "feature", "not started", "0001, "));
+        let errors = errors_of(&root);
+        assert!(errors.contains("invalid Blocked-by entry '0001/02'"));
+        assert!(errors.contains("invalid Blocked-by entry '0001-Feat/0002-Bad'"));
+        assert!(errors.contains("empty entry in Blocked-by"));
+    }
+
+    #[test]
+    fn custom_number_pad() {
+        let root = fixture("pad-6");
+        task(&root, "In-Progress", "000001-Feat", plan("Feat", "feature", "not started", "none"));
+        task(&root, "In-Progress", "000001-Feat/000002-Sub", plan("Sub", "bug", "in progress", "000001"));
+        assert_eq!(validate(&root, 6).join("\n"), "");
+        // The same tree must fail under the default pad of 4.
+        assert!(validate(&root, 4)
+            .iter()
+            .any(|e| e.contains("does not match the pattern")));
+    }
+
+    #[test]
+    fn acceptance_assets_are_skipped() {
+        let root = fixture("assets");
+        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "acceptance", "none"));
+        fs::write(root.join("In-Progress/0001-Feat/Acceptance.md"), "# Acceptance\n\nN/A\n").unwrap();
+        fs::create_dir_all(root.join("In-Progress/0001-Feat/Acceptance-Assets")).unwrap();
+        fs::write(root.join("In-Progress/0001-Feat/Acceptance-Assets/shot.png"), "fake png").unwrap();
+        assert_eq!(errors_of(&root), "");
+    }
+
+    #[test]
+    fn deep_nesting() {
+        let root = fixture("deep");
+        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "in progress", "none"));
+        task(&root, "In-Progress", "0001-Feat/0001-A", plan("A", "feature", "in progress", "0001"));
+        task(&root, "In-Progress", "0001-Feat/0001-A/0001-B", plan("B", "bug", "not started", "0001/0001"));
+        assert_eq!(errors_of(&root), "");
+    }
+
+    #[test]
+    fn empty_root_and_top_level_files() {
+        let root = fixture("empty-root");
+        assert_eq!(errors_of(&root), "");
+        fs::write(root.join("README.md"), "hi").unwrap();
+        assert!(errors_of(&root).contains("unexpected top-level entry 'README.md'"));
     }
 }
