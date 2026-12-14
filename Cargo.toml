@@ -18,8 +18,6 @@ include = [
     "README.md",
     "LICENSE",
 ]
-# Safety net: never pull build artifacts or the nested PM repo into the crate.
-exclude = ["/target", "/project-management"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
