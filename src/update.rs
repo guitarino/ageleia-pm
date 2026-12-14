@@ -13,9 +13,10 @@ pub fn run(
     hooks_flag: bool,
     cfg: &config::Config,
 ) -> Result<Vec<String>, String> {
-    let config_dir = cfg.config_dir.clone().ok_or_else(|| {
-        "no .ageleia-pm.json found - run `ageleia-pm init` first".to_string()
-    })?;
+    let config_dir = cfg
+        .config_dir
+        .clone()
+        .ok_or_else(|| "no .ageleia-pm.json found - run `ageleia-pm init` first".to_string())?;
     let both = !skill_flag && !hooks_flag;
     let mut notices = Vec::new();
 
@@ -49,7 +50,10 @@ fn refresh_hooks(root: &Path, config_dir: &Path) -> Result<Vec<String>, String> 
         confirm_replacement(&path)?;
     }
     hook::write_hook(&hooks_dir)?;
-    Ok(vec![format!("refreshed pre-commit hook ({})", path.display())])
+    Ok(vec![format!(
+        "refreshed pre-commit hook ({})",
+        path.display()
+    )])
 }
 
 /// Interactive y/N confirmation before replacing a foreign hook. Non-TTY runs
@@ -75,7 +79,10 @@ fn confirm_replacement(path: &Path) -> Result<(), String> {
     if should_replace(&answer) {
         Ok(())
     } else {
-        Err(format!("aborted: hook at {} was not replaced", path.display()))
+        Err(format!(
+            "aborted: hook at {} was not replaced",
+            path.display()
+        ))
     }
 }
 
@@ -152,7 +159,11 @@ mod tests {
         fs::write(dir.join(skill::SKILL_REL_PATH), "stale content").unwrap();
         let notices = run(false, false, &cfg(&dir, &dir)).unwrap();
         assert!(notices.iter().any(|n| n.contains("wrote skill copy")));
-        assert!(notices.iter().any(|n| n.contains("refreshed pre-commit hook")));
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("refreshed pre-commit hook"))
+        );
         assert_eq!(
             fs::read_to_string(dir.join(skill::SKILL_REL_PATH)).unwrap(),
             skill::SKILL_MD
@@ -175,7 +186,11 @@ mod tests {
         let dir = git_repo("hooks-only");
         hook::write_hook(&dir.join(".git/hooks")).unwrap();
         let notices = run(false, true, &cfg(&dir, &dir)).unwrap();
-        assert!(notices.iter().any(|n| n.contains("refreshed pre-commit hook")));
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("refreshed pre-commit hook"))
+        );
         assert!(hook::is_ours(&dir.join(".git/hooks/pre-commit")));
     }
 
@@ -196,7 +211,11 @@ mod tests {
         let pm = base.join("pm");
         fs::create_dir_all(pm.join("In-Progress")).unwrap();
         let notices = run(false, true, &cfg(&pm, &base)).unwrap();
-        assert!(notices.iter().any(|n| n.contains("refreshed pre-commit hook")));
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("refreshed pre-commit hook"))
+        );
         assert!(hook::is_ours(&base.join(".git/hooks/pre-commit")));
     }
 
@@ -213,10 +232,16 @@ mod tests {
         run(false, false, &cfg(&dir, &dir)).unwrap();
         let notices = run(false, false, &cfg(&dir, &dir)).unwrap();
         assert!(
-            notices.iter().any(|n| n.contains("skill copy already up to date")),
+            notices
+                .iter()
+                .any(|n| n.contains("skill copy already up to date")),
             "{notices:?}"
         );
-        assert!(notices.iter().any(|n| n.contains("refreshed pre-commit hook")));
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("refreshed pre-commit hook"))
+        );
         assert_eq!(
             fs::read_to_string(dir.join(skill::SKILL_REL_PATH)).unwrap(),
             skill::SKILL_MD

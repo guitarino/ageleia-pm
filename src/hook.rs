@@ -62,10 +62,9 @@ pub fn write_hook(hooks_dir: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(hooks_dir)
         .map_err(|e| format!("cannot create {}: {e}", hooks_dir.display()))?;
     let path = hooks_dir.join("pre-commit");
-    let exe = std::env::current_exe()
-        .map_err(|e| format!("cannot determine executable path: {e}"))?;
-    fs::write(&path, script(&exe))
-        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let exe =
+        std::env::current_exe().map_err(|e| format!("cannot determine executable path: {e}"))?;
+    fs::write(&path, script(&exe)).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -144,7 +143,11 @@ mod tests {
     fn sample_hook_does_not_block() {
         let repo = git_repo("sample");
         fs::create_dir_all(repo.join(".git/hooks")).unwrap();
-        fs::write(repo.join(".git/hooks/pre-commit.sample"), "#!/bin/sh\nexit 0\n").unwrap();
+        fs::write(
+            repo.join(".git/hooks/pre-commit.sample"),
+            "#!/bin/sh\nexit 0\n",
+        )
+        .unwrap();
         assert!(install(&repo, false).is_ok());
     }
 
@@ -189,7 +192,10 @@ mod tests {
         fs::remove_dir_all(&dir).ok();
         let bin = dir.join("bin");
         fs::create_dir_all(&bin).unwrap();
-        make_executable(&bin.join("ageleia-pm"), "#!/bin/sh\necho PATH-HIT\nexit 7\n");
+        make_executable(
+            &bin.join("ageleia-pm"),
+            "#!/bin/sh\necho PATH-HIT\nexit 7\n",
+        );
         let hook = dir.join("pre-commit");
         make_executable(&hook, &script(Path::new("/nonexistent/ageleia-pm")));
         let out = Command::new("/bin/sh")

@@ -20,8 +20,7 @@ pub fn ensure(dir: &Path) -> Result<bool, String> {
     if fs::read_to_string(&path).is_ok_and(|existing| existing == SKILL_MD) {
         return Ok(false);
     }
-    fs::write(&path, SKILL_MD)
-        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    fs::write(&path, SKILL_MD).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     Ok(true)
 }
 
@@ -48,7 +47,10 @@ mod tests {
         fs::create_dir_all(dir.join(".agents/skills/project-management")).unwrap();
         fs::write(dir.join(SKILL_REL_PATH), "old content").unwrap();
         assert!(ensure(&dir).unwrap());
-        assert_eq!(fs::read_to_string(dir.join(SKILL_REL_PATH)).unwrap(), SKILL_MD);
+        assert_eq!(
+            fs::read_to_string(dir.join(SKILL_REL_PATH)).unwrap(),
+            SKILL_MD
+        );
         fs::remove_dir_all(&dir).ok();
     }
 }

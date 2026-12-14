@@ -5,7 +5,11 @@ use std::path::{Path, PathBuf};
 const STATUS_DIRS: [&str; 2] = ["In-Progress", "Done"];
 const TASK_TYPES: [&str; 3] = ["bug", "feature", "maintenance"];
 const PROGRESS_STATUSES: [&str; 4] = ["not started", "in progress", "acceptance", "done"];
-const SECTIONS: [&str; 3] = ["Description", "Implementation hints", "Acceptance requirements"];
+const SECTIONS: [&str; 3] = [
+    "Description",
+    "Implementation hints",
+    "Acceptance requirements",
+];
 const ASSETS_DIR: &str = "Acceptance-Assets";
 
 /// Non-task entries allowed at the PM root: the status trees plus tool-owned
@@ -48,7 +52,8 @@ pub fn validate(root: &Path, number_pad: usize) -> Vec<String> {
 /// Top-level entries must be the status trees or tool-owned files (.git,
 /// .ageleia-pm.json, .agents/, .gitignore); anything else is an error.
 fn check_top_level(root: &Path, errors: &mut Vec<String>) -> Result<(), String> {
-    let entries = fs::read_dir(root).map_err(|e| format!("cannot read root {}: {e}", root.display()))?;
+    let entries =
+        fs::read_dir(root).map_err(|e| format!("cannot read root {}: {e}", root.display()))?;
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         if ALLOWED_TOP_LEVEL.contains(&name.as_str()) {
@@ -147,7 +152,12 @@ fn check_done_descendants(
             .keys()
             .filter(|o| o.len() > id.len() && o.starts_with(id.as_slice()))
         {
-            if groups.get(other).into_iter().flatten().any(|o| o.tree == "In-Progress") {
+            if groups
+                .get(other)
+                .into_iter()
+                .flatten()
+                .any(|o| o.tree == "In-Progress")
+            {
                 errors.push(format!(
                     "task '{}' is a subtask of done task '{}' and must be under Done/",
                     format_id(other, number_pad),
@@ -171,7 +181,14 @@ fn check_records(
         let Some(record) = groups.get(&id).into_iter().flatten().find(|o| o.has_plan) else {
             continue;
         };
-        validate_record(&record.dir, &id, record.tree, record_trees, number_pad, errors);
+        validate_record(
+            &record.dir,
+            &id,
+            record.tree,
+            record_trees,
+            number_pad,
+            errors,
+        );
     }
 }
 
@@ -405,9 +422,24 @@ mod tests {
     #[test]
     fn valid_tree_passes() {
         let root = fixture("valid");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "in progress", "none"));
-        task(&root, "In-Progress", "0001-Feat/0001-Sub", plan("Sub", "bug", "not started", "0001"));
-        task(&root, "Done", "0002-Old", plan("Old", "maintenance", "done", "none"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "in progress", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat/0001-Sub",
+            plan("Sub", "bug", "not started", "0001"),
+        );
+        task(
+            &root,
+            "Done",
+            "0002-Old",
+            plan("Old", "maintenance", "done", "none"),
+        );
         fs::create_dir_all(root.join(".git")).unwrap(); // ignored
         fs::write(root.join(".ageleia-pm.json"), "{}").unwrap(); // tool-owned, allowed
         fs::create_dir_all(root.join(".agents")).unwrap(); // tool-owned, allowed
@@ -418,10 +450,25 @@ mod tests {
     #[test]
     fn mirror_container_is_valid() {
         let root = fixture("mirror");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "in progress", "none"));
-        task(&root, "In-Progress", "0001-Feat/0002-X", plan("X", "feature", "not started", "none"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "in progress", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat/0002-X",
+            plan("X", "feature", "not started", "none"),
+        );
         // Done-side container without Plan.md, holding a done subtask.
-        task(&root, "Done", "0001-Feat/0003-Y", plan("Y", "feature", "done", "none"));
+        task(
+            &root,
+            "Done",
+            "0001-Feat/0003-Y",
+            plan("Y", "feature", "done", "none"),
+        );
         fs::create_dir_all(root.join("Done/0001-Feat")).unwrap();
         assert_eq!(errors_of(&root), "");
     }
@@ -429,7 +476,12 @@ mod tests {
     #[test]
     fn invalid_type_and_status() {
         let root = fixture("bad-enums");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "chore", "wip", "none"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "chore", "wip", "none"),
+        );
         let errors = errors_of(&root);
         assert!(errors.contains("invalid Type 'chore'"));
         assert!(errors.contains("invalid Progress status 'wip'"));
@@ -450,15 +502,31 @@ mod tests {
     #[test]
     fn empty_section_fails() {
         let root = fixture("empty-section");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "not started", "none").replace("# Description\n\nN/A", "# Description\n\n"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "not started", "none")
+                .replace("# Description\n\nN/A", "# Description\n\n"),
+        );
         assert!(errors_of(&root).contains("section '# Description' is empty"));
     }
 
     #[test]
     fn status_directory_mismatch() {
         let root = fixture("mismatch");
-        task(&root, "Done", "0001-Feat", plan("Feat", "feature", "in progress", "none"));
-        task(&root, "In-Progress", "0002-Other", plan("Other", "feature", "done", "none"));
+        task(
+            &root,
+            "Done",
+            "0001-Feat",
+            plan("Feat", "feature", "in progress", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0002-Other",
+            plan("Other", "feature", "done", "none"),
+        );
         let errors = errors_of(&root);
         assert!(errors.contains("requires the task to live under Done/"));
         assert!(errors.contains("requires the task to live under In-Progress/"));
@@ -467,16 +535,36 @@ mod tests {
     #[test]
     fn id_used_for_different_names() {
         let root = fixture("name-clash");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "not started", "none"));
-        task(&root, "Done", "0001-Dup", plan("Dup", "feature", "done", "none"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "not started", "none"),
+        );
+        task(
+            &root,
+            "Done",
+            "0001-Dup",
+            plan("Dup", "feature", "done", "none"),
+        );
         assert!(errors_of(&root).contains("used for different names"));
     }
 
     #[test]
     fn done_parent_with_in_progress_child() {
         let root = fixture("done-parent");
-        task(&root, "Done", "0001-Old", plan("Old", "feature", "done", "none"));
-        task(&root, "In-Progress", "0001-Old/0002-Sub", plan("Sub", "feature", "not started", "none"));
+        task(
+            &root,
+            "Done",
+            "0001-Old",
+            plan("Old", "feature", "done", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0001-Old/0002-Sub",
+            plan("Sub", "feature", "not started", "none"),
+        );
         let errors = errors_of(&root);
         assert!(errors.contains("is done but also exists under In-Progress/"));
         assert!(errors.contains("must be under Done/"));
@@ -485,17 +573,42 @@ mod tests {
     #[test]
     fn bad_name_pattern() {
         let root = fixture("bad-name");
-        task(&root, "In-Progress", "1-NoPad", plan("NoPad", "feature", "not started", "none"));
+        task(
+            &root,
+            "In-Progress",
+            "1-NoPad",
+            plan("NoPad", "feature", "not started", "none"),
+        );
         assert!(errors_of(&root).contains("does not match the pattern"));
     }
 
     #[test]
     fn blocked_by_numeric_checks() {
         let root = fixture("blocked");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "not started", "none"));
-        task(&root, "In-Progress", "0002-Other", plan("Other", "feature", "not started", "0001, 9999"));
-        task(&root, "Done", "0003-Old", plan("Old", "feature", "done", "none"));
-        task(&root, "In-Progress", "0004-Stale", plan("Stale", "feature", "not started", "0003"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "not started", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0002-Other",
+            plan("Other", "feature", "not started", "0001, 9999"),
+        );
+        task(
+            &root,
+            "Done",
+            "0003-Old",
+            plan("Old", "feature", "done", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0004-Stale",
+            plan("Stale", "feature", "not started", "0003"),
+        );
         let errors = errors_of(&root);
         assert!(errors.contains("unknown task '9999'"));
         assert!(errors.contains("blocker '0003' is done"));
@@ -504,9 +617,18 @@ mod tests {
     #[test]
     fn acceptance_requires_acceptance_md() {
         let root = fixture("acceptance");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "acceptance", "none"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "acceptance", "none"),
+        );
         assert!(errors_of(&root).contains("requires Acceptance.md"));
-        fs::write(root.join("In-Progress/0001-Feat/Acceptance.md"), "# Acceptance\n\nN/A\n").unwrap();
+        fs::write(
+            root.join("In-Progress/0001-Feat/Acceptance.md"),
+            "# Acceptance\n\nN/A\n",
+        )
+        .unwrap();
         assert_eq!(errors_of(&root), "");
     }
 
@@ -523,8 +645,18 @@ mod tests {
     #[test]
     fn duplicate_record_across_trees() {
         let root = fixture("dup-record");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "not started", "none"));
-        task(&root, "Done", "0001-Feat", plan("Feat", "feature", "done", "none"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "not started", "none"),
+        );
+        task(
+            &root,
+            "Done",
+            "0001-Feat",
+            plan("Feat", "feature", "done", "none"),
+        );
         assert!(errors_of(&root).contains("duplicate record"));
     }
 }
@@ -549,10 +681,30 @@ mod extra_tests {
     #[test]
     fn blocked_by_malformed_and_empty() {
         let root = fixture("blocked-malformed");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "not started", "none"));
-        task(&root, "In-Progress", "0002-Bad", plan("Bad", "feature", "not started", "0001/02"));
-        task(&root, "In-Progress", "0003-Names", plan("Names", "feature", "not started", "0001-Feat/0002-Bad"));
-        task(&root, "In-Progress", "0004-Empty", plan("Empty", "feature", "not started", "0001, "));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "not started", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0002-Bad",
+            plan("Bad", "feature", "not started", "0001/02"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0003-Names",
+            plan("Names", "feature", "not started", "0001-Feat/0002-Bad"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0004-Empty",
+            plan("Empty", "feature", "not started", "0001, "),
+        );
         let errors = errors_of(&root);
         assert!(errors.contains("invalid Blocked-by entry '0001/02'"));
         assert!(errors.contains("invalid Blocked-by entry '0001-Feat/0002-Bad'"));
@@ -562,31 +714,71 @@ mod extra_tests {
     #[test]
     fn custom_number_pad() {
         let root = fixture("pad-6");
-        task(&root, "In-Progress", "000001-Feat", plan("Feat", "feature", "not started", "none"));
-        task(&root, "In-Progress", "000001-Feat/000002-Sub", plan("Sub", "bug", "in progress", "000001"));
+        task(
+            &root,
+            "In-Progress",
+            "000001-Feat",
+            plan("Feat", "feature", "not started", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "000001-Feat/000002-Sub",
+            plan("Sub", "bug", "in progress", "000001"),
+        );
         assert_eq!(validate(&root, 6).join("\n"), "");
         // The same tree must fail under the default pad of 4.
-        assert!(validate(&root, 4)
-            .iter()
-            .any(|e| e.contains("does not match the pattern")));
+        assert!(
+            validate(&root, 4)
+                .iter()
+                .any(|e| e.contains("does not match the pattern"))
+        );
     }
 
     #[test]
     fn acceptance_assets_are_skipped() {
         let root = fixture("assets");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "acceptance", "none"));
-        fs::write(root.join("In-Progress/0001-Feat/Acceptance.md"), "# Acceptance\n\nN/A\n").unwrap();
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "acceptance", "none"),
+        );
+        fs::write(
+            root.join("In-Progress/0001-Feat/Acceptance.md"),
+            "# Acceptance\n\nN/A\n",
+        )
+        .unwrap();
         fs::create_dir_all(root.join("In-Progress/0001-Feat/Acceptance-Assets")).unwrap();
-        fs::write(root.join("In-Progress/0001-Feat/Acceptance-Assets/shot.png"), "fake png").unwrap();
+        fs::write(
+            root.join("In-Progress/0001-Feat/Acceptance-Assets/shot.png"),
+            "fake png",
+        )
+        .unwrap();
         assert_eq!(errors_of(&root), "");
     }
 
     #[test]
     fn deep_nesting() {
         let root = fixture("deep");
-        task(&root, "In-Progress", "0001-Feat", plan("Feat", "feature", "in progress", "none"));
-        task(&root, "In-Progress", "0001-Feat/0001-A", plan("A", "feature", "in progress", "0001"));
-        task(&root, "In-Progress", "0001-Feat/0001-A/0001-B", plan("B", "bug", "not started", "0001/0001"));
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat",
+            plan("Feat", "feature", "in progress", "none"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat/0001-A",
+            plan("A", "feature", "in progress", "0001"),
+        );
+        task(
+            &root,
+            "In-Progress",
+            "0001-Feat/0001-A/0001-B",
+            plan("B", "bug", "not started", "0001/0001"),
+        );
         assert_eq!(errors_of(&root), "");
     }
 

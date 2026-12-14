@@ -69,9 +69,8 @@ pub fn load(start: &Path) -> Result<Config, ConfigError> {
     let config_dir = path.parent().unwrap().to_path_buf();
     let src = fs::read_to_string(&path)
         .map_err(|e| ConfigError(format!("cannot read {}: {e}", path.display())))?;
-    let raw: RawConfig = serde_json::from_str(&src).map_err(|e| {
-        ConfigError(format!("invalid {}: {e}", path.display()))
-    })?;
+    let raw: RawConfig = serde_json::from_str(&src)
+        .map_err(|e| ConfigError(format!("invalid {}: {e}", path.display())))?;
     let root = Path::new(&raw.root);
     let root = if root.is_absolute() {
         root.to_path_buf()

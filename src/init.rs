@@ -58,8 +58,7 @@ fn validate_root_name(name: Option<&str>) -> Result<(), String> {
 /// Create `dir` if missing (with a notice).
 fn ensure_dir(dir: &Path, notices: &mut Vec<String>) -> Result<(), String> {
     if !dir.is_dir() {
-        fs::create_dir_all(dir)
-            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
         notices.push(format!("created {}", dir.display()));
     }
     Ok(())
@@ -74,7 +73,10 @@ fn ensure_config(
 ) -> Result<(), String> {
     let config_path = start.join(config::CONFIG_FILE);
     if config_path.is_file() {
-        notices.push(format!("{} already exists - skipped", config_path.display()));
+        notices.push(format!(
+            "{} already exists - skipped",
+            config_path.display()
+        ));
         return Ok(());
     }
     let pad = number_pad.unwrap_or(config::DEFAULT_NUMBER_PAD);
@@ -96,7 +98,10 @@ fn ensure_git_repo(pm_root: &Path, notices: &mut Vec<String>) -> Result<(), Stri
         return Ok(());
     }
     git_init(pm_root)?;
-    notices.push(format!("initialized git repository in {}", pm_root.display()));
+    notices.push(format!(
+        "initialized git repository in {}",
+        pm_root.display()
+    ));
     Ok(())
 }
 
@@ -155,7 +160,10 @@ fn ensure_hook(pm_root: &Path, notices: &mut Vec<String>) -> Result<(), String> 
         return Ok(());
     }
     hook::install(pm_root, false)?;
-    notices.push(format!("installed pre-commit hook ({})", hook_path.display()));
+    notices.push(format!(
+        "installed pre-commit hook ({})",
+        hook_path.display()
+    ));
     Ok(())
 }
 
@@ -299,7 +307,11 @@ mod tests {
             .output()
             .unwrap();
         let notices = run(&dir, None, None).unwrap();
-        assert!(notices.iter().any(|n| n.contains("git repository already present")));
+        assert!(
+            notices
+                .iter()
+                .any(|n| n.contains("git repository already present"))
+        );
         assert!(dir.join(config::CONFIG_FILE).is_file());
         assert!(dir.join("In-Progress").is_dir());
         assert!(dir.join("Done").is_dir());
