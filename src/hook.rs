@@ -28,16 +28,23 @@ exec "{exe}" validate
 
 /// Convert an executable path to a form POSIX sh (including Git for Windows'
 /// bundled sh) can exec safely. Windows drive paths use backslashes, which sh
-/// treats as escapes, so they become forward slashes. Unix paths are returned
-/// unchanged (a backslash is a legal Unix filename character).
-/// Known limitation: UNC paths (`\\server\share`) are not converted.
+/// treats as escapes, so they become forward slashes. The extended-length
+/// prefix (`\\?\`) is stripped, and UNC paths (`\\server\share`,
+/// `\\?\UNC\server\share`) become `//server/share` forms. Unix paths are
+/// returned unchanged (a backslash is a legal Unix filename character).
 pub fn to_sh_path(exe: &Path) -> String {
     let s = exe.to_string_lossy();
-    if is_windows_drive_path(&s) {
-        s.replace('\\', "/")
-    } else {
-        s.into_owned()
+    let mut s = s.as_ref();
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        s = rest;
+        if let Some(unc) = s.strip_prefix(r"UNC\") {
+            return format!("//{}", unc.replace('\\', "/"));
+        }
     }
+    if is_windows_drive_path(s) || s.starts_with(r"\\") {
+        return s.replace('\\', "/");
+    }
+    s.to_string()
 }
 
 /// True for `C:\...` / `c:/...` style paths (drive letter + colon + separator).
@@ -165,6 +172,26 @@ mod tests {
             to_sh_path(Path::new("./rel/weird\\name")),
             "./rel/weird\\name"
         );
+    }
+
+    #[test]
+    fn to_sh_path_handles_windows_prefixes_and_unc() {
+        // Extended-length prefix is stripped, drive path converts.
+        assert_eq!(
+            to_sh_path(Path::new(r"\\?\C:\Users\x\ageleia-pm.exe")),
+            "C:/Users/x/ageleia-pm.exe"
+        );
+        // Both UNC spellings become //server/share forms.
+        assert_eq!(
+            to_sh_path(Path::new(r"\\?\UNC\server\share\app.exe")),
+            "//server/share/app.exe"
+        );
+        assert_eq!(
+            to_sh_path(Path::new(r"\\server\share\app.exe")),
+            "//server/share/app.exe"
+        );
+        // A single leading backslash stays Unix (legal filename char).
+        assert_eq!(to_sh_path(Path::new(r"\weird")), r"\weird");
     }
 
     #[test]
