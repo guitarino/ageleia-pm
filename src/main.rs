@@ -1,4 +1,5 @@
 mod config;
+mod hook;
 mod validate;
 
 use std::process::ExitCode;
