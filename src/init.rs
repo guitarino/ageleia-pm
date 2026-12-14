@@ -215,6 +215,8 @@ mod tests {
             fs::read_to_string(dir.join(config::CONFIG_FILE)).unwrap(),
             before
         );
+        // The hook is re-installed (refreshing the recorded exe path) and stays ours.
+        assert!(hook::is_ours(&dir.join(".git/hooks/pre-commit")));
     }
 
     #[test]
@@ -265,5 +267,44 @@ mod tests {
         assert!(run(&dir, Some("a/b".to_string()), None).is_err());
         assert!(run(&dir, Some("..".to_string()), None).is_err());
         assert!(run(&dir, Some(String::new()), None).is_err());
+    }
+
+    #[test]
+    fn plain_init_honors_number_pad() {
+        let dir = temp("plain-pad");
+        run(&dir, None, Some(2)).unwrap();
+        let cfg = fs::read_to_string(dir.join(config::CONFIG_FILE)).unwrap();
+        assert!(cfg.contains("\"number-pad\": 2"), "{cfg}");
+    }
+
+    #[test]
+    fn gitignore_without_trailing_newline() {
+        let dir = temp("gitignore-no-newline");
+        fs::write(dir.join(".gitignore"), "target/").unwrap(); // no trailing \n
+        run(&dir, Some("pm".to_string()), None).unwrap();
+        let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
+        assert_eq!(ignore, "target/\npm/\n", "{ignore}");
+    }
+
+    #[test]
+    fn resumes_from_partial_state() {
+        // Simulate an interrupted run: git repo present, but no config and no
+        // status directories. Re-running must complete everything.
+        let dir = temp("partial-resume");
+        Command::new("git")
+            .arg("-C")
+            .arg(&dir)
+            .arg("init")
+            .arg("-q")
+            .output()
+            .unwrap();
+        let notices = run(&dir, None, None).unwrap();
+        assert!(notices.iter().any(|n| n.contains("git repository already present")));
+        assert!(dir.join(config::CONFIG_FILE).is_file());
+        assert!(dir.join("In-Progress").is_dir());
+        assert!(dir.join("Done").is_dir());
+        assert!(hook::is_ours(&dir.join(".git/hooks/pre-commit")));
+        // And the result is now stable under a further re-run.
+        assert!(run(&dir, None, None).is_ok());
     }
 }
