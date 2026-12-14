@@ -111,8 +111,8 @@ What proves the task is done. Write N/A if there is nothing to add.
 ## Building from source
 
 ```console
-$ cargo build
+$ cargo build --release
 $ cargo test
 ```
 
-If your checkout sits on a mount that cannot run binaries (some container setups), point the build elsewhere: `CARGO_TARGET_DIR=/tmp/ageleia-pm-target cargo test`.
+The release binary lands at `target/release/ageleia-pm`.
