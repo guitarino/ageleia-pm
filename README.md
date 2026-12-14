@@ -16,8 +16,9 @@ note: created /home/you/my-project/project-management
 note: initialized git repository in /home/you/my-project/project-management
 note: created /home/you/my-project/project-management/In-Progress
 note: created /home/you/my-project/project-management/Done
-note: added 'project-management/' to .gitignore
 note: wrote skill copy (SKILL.md)
+note: added '.agents/skills/project-management/' to .gitignore
+note: added 'project-management/' to .gitignore
 note: installed pre-commit hook (/home/you/my-project/project-management/.git/hooks/pre-commit)
 init complete
 ```
@@ -106,7 +107,7 @@ What proves the task is done. Write N/A if there is nothing to add.
 
 ## Agent skill
 
-`init` and `update` copy an embedded SKILL.md to `.agents/skills/project-management/SKILL.md`. It teaches coding agents the workflow: create tasks under `In-Progress/`, commit on every change, move tasks to `Done/` when they finish, clear satisfied blockers. The copy compiled into the binary is the source of truth; run `update --skill` after upgrading.
+`init` and `update` copy an embedded SKILL.md to `.agents/skills/project-management/SKILL.md`. It teaches coding agents the workflow: create tasks under `In-Progress/`, commit on every change, move tasks to `Done/` when they finish, clear satisfied blockers. The copy compiled into the binary is the source of truth; run `update --skill` after upgrading. The copy is tool-owned: `init` adds `.agents/skills/project-management/` to your `.gitignore` so target repos never track or merge it. The ageleia-pm repo itself keeps its copy tracked.
 
 ## Building from source
 

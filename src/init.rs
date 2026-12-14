@@ -8,6 +8,11 @@ use crate::{config, hook, skill};
 
 const STATUS_DIRS: [&str; 2] = ["In-Progress", "Done"];
 
+/// Tool-owned skill copy: target repos must not track or merge it; the source
+/// of truth lives in the ageleia-pm repo. Ignoring the directory covers every
+/// file under it.
+const SKILL_IGNORE_ENTRY: &str = ".agents/skills/project-management/";
+
 /// Run `init` starting from `start` (normally the cwd).
 ///
 /// Without `root_name`, `start` itself is the PM root. With it, a `<name>/`
@@ -35,10 +40,12 @@ pub fn run(
     ensure_dir(&pm_root, &mut notices)?;
     ensure_git_repo(&pm_root, &mut notices)?;
     ensure_status_dirs(&pm_root, &mut notices)?;
-    if let Some(name) = root_name.as_deref() {
-        ensure_gitignore_entry(&start, name, &mut notices)?;
-    }
     ensure_skill_copy(&start, &mut notices)?;
+    let mut ignore_entries = vec![SKILL_IGNORE_ENTRY.to_string()];
+    if let Some(name) = root_name.as_deref() {
+        ignore_entries.push(format!("{name}/"));
+    }
+    ensure_gitignore_entries(&start, &ignore_entries, &mut notices)?;
     ensure_hook(&pm_root, &mut notices)?;
 
     Ok(notices)
@@ -113,28 +120,33 @@ fn ensure_status_dirs(pm_root: &Path, notices: &mut Vec<String>) -> Result<(), S
     Ok(())
 }
 
-/// Step 4: ignore the PM subdirectory in the parent repo (--root mode only).
-fn ensure_gitignore_entry(
+/// Step 4: ignore tool-owned and PM-subdirectory entries in the repo that
+/// contains `start`. Creates `.gitignore` when absent; de-duplicates entries.
+fn ensure_gitignore_entries(
     start: &Path,
-    name: &str,
+    entries: &[String],
     notices: &mut Vec<String>,
 ) -> Result<(), String> {
-    let entry = format!("{name}/");
     let ignore_path = start.join(".gitignore");
-    let existing = fs::read_to_string(&ignore_path).unwrap_or_default();
-    if existing.lines().any(|l| l.trim() == entry) {
-        notices.push(format!(".gitignore already contains '{entry}' - skipped"));
-        return Ok(());
-    }
-    let mut content = existing;
-    if !content.is_empty() && !content.ends_with('\n') {
+    let mut content = fs::read_to_string(&ignore_path).unwrap_or_default();
+    let mut changed = false;
+    for entry in entries {
+        if content.lines().any(|l| l.trim() == entry) {
+            notices.push(format!(".gitignore already contains '{entry}' - skipped"));
+            continue;
+        }
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(entry);
         content.push('\n');
+        changed = true;
+        notices.push(format!("added '{entry}' to .gitignore"));
     }
-    content.push_str(&entry);
-    content.push('\n');
-    fs::write(&ignore_path, content)
-        .map_err(|e| format!("cannot write {}: {e}", ignore_path.display()))?;
-    notices.push(format!("added '{entry}' to .gitignore"));
+    if changed {
+        fs::write(&ignore_path, content)
+            .map_err(|e| format!("cannot write {}: {e}", ignore_path.display()))?;
+    }
     Ok(())
 }
 
@@ -208,6 +220,8 @@ mod tests {
         assert!(dir.join(".git").is_dir());
         assert!(dir.join("In-Progress").is_dir());
         assert!(dir.join("Done").is_dir());
+        let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
+        assert!(ignore.contains(SKILL_IGNORE_ENTRY), "{ignore}");
         assert!(dir.join(skill::SKILL_REL_PATH).is_file());
         assert!(hook::is_ours(&dir.join(".git/hooks/pre-commit")));
     }
@@ -236,6 +250,7 @@ mod tests {
         assert!(cfg.contains("\"number-pad\": 6"), "{cfg}");
         let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
         assert!(ignore.lines().any(|l| l == "pm/"), "{ignore}");
+        assert!(ignore.contains(SKILL_IGNORE_ENTRY), "{ignore}");
         assert!(dir.join("pm/.git").is_dir());
         assert!(dir.join("pm/In-Progress").is_dir());
         assert!(dir.join("pm/Done").is_dir());
@@ -250,6 +265,10 @@ mod tests {
         run(&dir, Some("pm".to_string()), None).unwrap();
         let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
         assert_eq!(ignore.lines().filter(|l| *l == "pm/").count(), 1);
+        assert_eq!(
+            ignore.lines().filter(|l| *l == SKILL_IGNORE_ENTRY).count(),
+            1
+        );
     }
 
     #[test]
@@ -291,7 +310,11 @@ mod tests {
         fs::write(dir.join(".gitignore"), "target/").unwrap(); // no trailing \n
         run(&dir, Some("pm".to_string()), None).unwrap();
         let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
-        assert_eq!(ignore, "target/\npm/\n", "{ignore}");
+        assert_eq!(
+            ignore,
+            "target/\n.agents/skills/project-management/\npm/\n",
+            "{ignore}"
+        );
     }
 
     #[test]
