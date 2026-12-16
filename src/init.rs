@@ -44,6 +44,9 @@ pub fn run(
     let mut ignore_entries = vec![SKILL_IGNORE_ENTRY.to_string()];
     if let Some(name) = root_name.as_deref() {
         ignore_entries.push(format!("{name}/"));
+        // In --root mode the config lives in the outer directory, which may be
+        // its own repo; keep it out of version control there.
+        ignore_entries.push(config::CONFIG_FILE.to_string());
     }
     ensure_gitignore_entries(&start, &ignore_entries, &mut notices)?;
     ensure_hook(&pm_root, &mut notices)?;
@@ -251,6 +254,7 @@ mod tests {
         let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
         assert!(ignore.lines().any(|l| l == "pm/"), "{ignore}");
         assert!(ignore.contains(SKILL_IGNORE_ENTRY), "{ignore}");
+        assert!(ignore.contains(config::CONFIG_FILE), "{ignore}");
         assert!(dir.join("pm/.git").is_dir());
         assert!(dir.join("pm/In-Progress").is_dir());
         assert!(dir.join("pm/Done").is_dir());
@@ -311,7 +315,8 @@ mod tests {
         run(&dir, Some("pm".to_string()), None).unwrap();
         let ignore = fs::read_to_string(dir.join(".gitignore")).unwrap();
         assert_eq!(
-            ignore, "target/\n.agents/skills/project-management/\npm/\n",
+            ignore,
+            "target/\n.agents/skills/project-management/\npm/\n.ageleia-pm.json\n",
             "{ignore}"
         );
     }
